@@ -22,7 +22,7 @@ export interface AdminIdentity {
   role: AdminRole
 }
 
-const TOKEN_TTL = 24 * 60 * 60 * 1000
+const TOKEN_TTL = 15 * 24 * 60 * 60 * 1000
 
 function adminTokenSecret(): string {
   return process.env.ADMIN_TOKEN_SECRET || process.env.SESSION_SECRET || 'fund-pulse-admin-secret-key'
