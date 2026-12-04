@@ -252,8 +252,9 @@ const pctChange = (v: number, base: number) => (base > 0 ? (v / base - 1) * 100 
 
 /**
  * 按北京时间时钟确定当前状态与「当前时刻」在分钟轴上的位置
- *   - 进行中的 K 线以其结束时刻标注，故把最后一根 K 线的累计值定位到时钟所在的分钟
- *   - 最后一根 K 线明显落后于时钟 → 上游返回了滞后数据，标记 lagging，时间以数据为准
+ *   - 进行中的 K 线以其结束时刻标注，故把最后一根 K 线的累计值定位到时钟所在的分钟；
+ *     若数据只到更早的整根 K 线，则以数据自身的时间为准，不向前外推
+ *   - 最后一根 K 线明显落后于时钟 → 上游返回了滞后数据，标记 lagging
  */
 function resolveClock(date: string, lastBar: { slot: number }, clock: { date: string; time: string }) {
   let status: MarketVolumeData['status'] = 'closed'
@@ -268,8 +269,8 @@ function resolveClock(date: string, lastBar: { slot: number }, clock: { date: st
     status = inBreak ? 'break' : 'live'
     // 午休时数据应已收齐至 11:30；交易中时数据应落后时钟不超过一根 K 线
     lagging = inBreak ? lastBar.slot < 120 : clockSlot - lastBar.slot > LAG_TOLERANCE
-    if (!lagging && !inBreak) {
-      slot = Math.min(Math.max(clockSlot, 0), lastBar.slot + 5)
+    if (!inBreak) {
+      slot = Math.max(0, Math.min(clockSlot, lastBar.slot))
       time = clockSlot < 0 ? clock.time : slotLabel(slot)
     }
   } else {
@@ -315,9 +316,7 @@ export async function fetchMarketVolume(): Promise<MarketVolumeData> {
   const clockState = resolveClock(date, lastBar, beijingClock())
 
   const curve = points.map(p => makePoint(p.slot, p.cum))
-  if (clockState.slot > lastBar.slot) {
-    curve.push(makePoint(clockState.slot, lastBar.cum))
-  } else if (clockState.slot < lastBar.slot) {
+  if (clockState.slot < lastBar.slot) {
     curve[curve.length - 1] = makePoint(clockState.slot, lastBar.cum)
   }
   const last = curve[curve.length - 1]
