@@ -10,9 +10,9 @@
       </div>
       <div class="mv-head-right">
         <span v-if="data" class="mv-data-time">
-          <i class="mv-live-dot" :class="{ on: data.status === 'live' && !data.stale }"></i>
+          <i class="mv-live-dot" :class="{ on: data.status === 'live' && !isDelayed }"></i>
           数据时间 {{ data.date }} {{ data.time }}
-          <em v-if="data.stale">数据延迟</em>
+          <em v-if="isDelayed">数据延迟</em>
           <em v-else-if="data.status === 'break'">午间休市</em>
           <em v-else-if="data.status === 'closed'">已收盘</em>
         </span>
@@ -147,7 +147,10 @@ interface VolumePoint {
 
 interface VolumeData {
   status: 'live' | 'break' | 'closed'
+  /** 服务端取不到最新数据，返回的是上一次成功的结果 */
   stale?: boolean
+  /** 行情源返回的数据落后于当前时刻 */
+  lagging?: boolean
   date: string
   time: string
   actual: number
@@ -184,6 +187,7 @@ const collapsed = ref(false)
 const chartEl = ref<HTMLDivElement | null>(null)
 
 const hasCurve = computed(() => !!data.value && data.value.curve.some(p => p.ratio != null))
+const isDelayed = computed(() => !!data.value && (!!data.value.stale || !!data.value.lagging))
 
 const fmtInt = (v: number) => Math.round(v).toLocaleString('en-US')
 const fmt2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -319,7 +323,7 @@ function renderChart() {
 }
 
 function nextDelay(): number {
-  if (!data.value || error.value) return 60_000
+  if (!data.value || error.value || isDelayed.value) return 60_000
   if (data.value.status === 'live') return 60_000
   if (data.value.status === 'break') return 5 * 60_000
   return 10 * 60_000
