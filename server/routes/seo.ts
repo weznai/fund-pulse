@@ -34,7 +34,7 @@ const DEFAULTS = {
   ogType: 'website'
 }
 
-const STATIC_ROUTES = ['/', '/suggestions', '/revenue-analysis', '/smart-analysis', '/news']
+const STATIC_ROUTES = ['/', '/suggestions', '/revenue-analysis', '/smart-analysis', '/market', '/news']
 
 /** dist/index.html 模板缓存（按 mtime 失效，发布新前端后无需重启） */
 let templateCache: { html: string; mtimeMs: number } | null = null
@@ -158,6 +158,7 @@ function buildHomeSeoBlock(): string {
     '基金实时估值：盘中多源估值刷新，涨跌一目了然',
     '持仓收益分析：收益日历、分时走势、收益归因',
     '智能诊断：AI 分析基金持仓与市场关联',
+    '市场量能预估：沪深两市成交额盘中实时跟踪，按近 5 日成交进度推算全天量能',
     '每日速览：油价、美联储、A股/港股关键行情与市场逻辑'
   ]
   let newsItems = ''

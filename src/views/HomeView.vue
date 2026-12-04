@@ -15,6 +15,12 @@
 
         </div>
         <div class="actions">
+          <button class="news-btn market-btn" @click="$router.push('/market')" title="市场量能">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M3 21h18M7 21v-8M12 21V6M17 21v-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span>量能</span>
+          </button>
           <button class="news-btn" @click="$router.push('/news')" title="基金资讯">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1267,6 +1273,22 @@ function handleClearCache() {
   color: #B91C1C;
 }
 
+/* 「量能」入口：与资讯按钮同形，蓝色系区分 */
+.market-btn {
+  background: #EFF6FF;
+  border-color: #BFDBFE;
+}
+
+.market-btn svg {
+  color: #2563EB;
+}
+
+.market-btn:hover {
+  background: #DBEAFE;
+  border-color: #93C5FD;
+  color: #1D4ED8;
+}
+
 .manage-bar {
   position: fixed;
   left: 50%;
@@ -1380,6 +1402,15 @@ function handleClearCache() {
 }
 
 @media (max-width: 480px) {
+  /* 窄屏头部按钮过多，「量能」「资讯」只留图标 */
+  .news-btn span {
+    display: none;
+  }
+
+  .news-btn {
+    padding: 0 10px;
+  }
+
   .manage-bar {
     left: 12px;
     right: 12px;

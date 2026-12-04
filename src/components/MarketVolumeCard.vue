@@ -16,7 +16,7 @@
           <em v-else-if="data.status === 'break'">午间休市</em>
           <em v-else-if="data.status === 'closed'">已收盘</em>
         </span>
-        <button class="mv-toggle" type="button" @click="collapsed = !collapsed">
+        <button v-if="collapsible" class="mv-toggle" type="button" @click="collapsed = !collapsed">
           {{ collapsed ? '展开' : '收起' }}<span>{{ collapsed ? '+' : '–' }}</span>
         </button>
       </div>
@@ -138,6 +138,9 @@ import {
   signedPct,
   type MarketVolumeData as VolumeData
 } from '@/utils/marketVolumeChart'
+
+/** collapsible：是否显示「收起/展开」（独立功能页关闭，仅作为页面内嵌模块时开启） */
+withDefaults(defineProps<{ collapsible?: boolean }>(), { collapsible: true })
 
 const data = ref<VolumeData | null>(null)
 const loading = ref(false)
