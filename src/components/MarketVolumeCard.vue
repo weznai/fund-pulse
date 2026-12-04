@@ -131,54 +131,13 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import * as echarts from 'echarts'
-
-interface VolumeDay {
-  date: string
-  total: number
-}
-
-interface VolumePoint {
-  t: string
-  cum: number
-  progress: number
-  forecast: number | null
-  ratio: number | null
-}
-
-interface VolumeData {
-  status: 'live' | 'break' | 'closed'
-  /** 服务端取不到最新数据，返回的是上一次成功的结果 */
-  stale?: boolean
-  /** 行情源返回的数据落后于当前时刻 */
-  lagging?: boolean
-  date: string
-  time: string
-  actual: number
-  progress: number | null
-  forecast: number | null
-  prevDate: string
-  prevTotal: number
-  prevSameTime: number | null
-  diffSameTime: number | null
-  pctSameTime: number | null
-  diffDay: number | null
-  pctDay: number | null
-  avg: number | null
-  pctAvg: number | null
-  days: VolumeDay[]
-  curve: VolumePoint[]
-}
-
-// 交易日分钟轴：09:30..11:30（下标 0..120）、13:01..15:00（下标 121..240）
-const AXIS_LABELS: string[] = []
-for (let slot = 0; slot <= 240; slot++) {
-  const minutes = slot <= 120 ? 9 * 60 + 30 + slot : 13 * 60 + (slot - 120)
-  AXIS_LABELS.push(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`)
-}
-const AXIS_INDEX = new Map(AXIS_LABELS.map((label, index) => [label, index]))
-const AXIS_TICKS = new Set([0, 60, 120, 180, 240])
-
-const UP_COLOR = '#d64541'
+import {
+  buildVolumeChartOption,
+  fmtInt,
+  fmt2,
+  signedPct,
+  type MarketVolumeData as VolumeData
+} from '@/utils/marketVolumeChart'
 
 const data = ref<VolumeData | null>(null)
 const loading = ref(false)
@@ -189,10 +148,7 @@ const chartEl = ref<HTMLDivElement | null>(null)
 const hasCurve = computed(() => !!data.value && data.value.curve.some(p => p.ratio != null))
 const isDelayed = computed(() => !!data.value && (!!data.value.stale || !!data.value.lagging))
 
-const fmtInt = (v: number) => Math.round(v).toLocaleString('en-US')
-const fmt2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const signed = (v: number) => (v < 0 ? '-' : '+') + fmtInt(Math.abs(v))
-const signedPct = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`)
 const shortDate = (d: string) => (d || '').slice(5)
 const tone = (v: number | null | undefined) => (v == null || v === 0 ? '' : v > 0 ? 'is-up' : 'is-down')
 
@@ -201,117 +157,6 @@ let resizeObserver: ResizeObserver | null = null
 let timer: number | undefined
 let lastLoadedAt = 0
 
-function yBounds(values: number[]) {
-  const step = 10
-  const loRaw = Math.min(0, ...values)
-  const hiRaw = Math.max(0, ...values)
-  let min = loRaw < 0 ? Math.floor((loRaw - 1) / step) * step : 0
-  let max = hiRaw > 0 ? Math.ceil((hiRaw + 1) / step) * step : 0
-  if (max - min < 20) max = min + 20
-  return { min, max, interval: step }
-}
-
-function buildOption(d: VolumeData): echarts.EChartsOption {
-  const byLabel = new Map(d.curve.map(p => [p.t, p]))
-  const ratioData = AXIS_LABELS.map(label => {
-    const p = byLabel.get(label)
-    return p && p.ratio != null ? { value: p.ratio, cum: p.cum, progress: p.progress, forecast: p.forecast } : null
-  })
-  const lastIdx = AXIS_INDEX.get(d.time) ?? 0
-  const lastPoint = byLabel.get(d.time)
-  const values = d.curve.filter(p => p.ratio != null).map(p => p.ratio as number)
-  const bounds = yBounds(values)
-
-  return {
-    animation: false,
-    grid: { left: 16, right: 60, top: 14, bottom: 30 },
-    tooltip: {
-      trigger: 'axis',
-      confine: true,
-      backgroundColor: 'rgba(26,42,58,0.92)',
-      borderWidth: 0,
-      padding: [8, 12],
-      textStyle: { color: '#fff', fontSize: 12 },
-      formatter: (params: unknown) => {
-        const list = Array.isArray(params) ? params : [params]
-        const hit = list.find(item => item && item.data && typeof item.data === 'object' && 'cum' in item.data)
-        const p = hit ? byLabel.get(String(hit.axisValue)) : null
-        if (!p) return ''
-        const ratioTone = (p.ratio ?? 0) >= 0 ? '#ff8a80' : '#7bd8a5'
-        return [
-          `<div style="font-weight:600;margin-bottom:4px">${d.date} ${p.t}</div>`,
-          `<div>累计成交额 <b>${fmt2(p.cum)}</b> 亿</div>`,
-          `<div>成交进度 <b>${p.progress.toFixed(1)}%</b></div>`,
-          p.forecast != null
-            ? `<div>预估全天 <b>${fmtInt(p.forecast)}</b> 亿 <span style="color:${ratioTone}">${signedPct(p.ratio)}</span></div>`
-            : ''
-        ]
-          .filter(Boolean)
-          .join('')
-      }
-    },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: AXIS_LABELS,
-      axisLine: { lineStyle: { color: '#e5e7eb' } },
-      axisTick: { show: false },
-      axisLabel: {
-        color: '#9ca3af',
-        fontSize: 11,
-        interval: (index: number) => AXIS_TICKS.has(index),
-        formatter: (_value: string, index: number) => (index === 120 ? '11:30/13:00' : AXIS_LABELS[index]),
-        alignMinLabel: 'left',
-        alignMaxLabel: 'right'
-      }
-    },
-    yAxis: {
-      type: 'value',
-      position: 'right',
-      min: bounds.min,
-      max: bounds.max,
-      interval: bounds.interval,
-      axisLabel: { color: '#9ca3af', fontSize: 11, formatter: '{value}%' },
-      splitLine: { lineStyle: { type: [4, 4], color: '#e5e7eb' } }
-    },
-    series: [
-      {
-        type: 'line',
-        data: ratioData,
-        symbol: 'none',
-        smooth: 0.3,
-        connectNulls: false,
-        lineStyle: { width: 1.8, color: UP_COLOR },
-        areaStyle: {
-          origin: 0,
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(214,69,65,0.20)' },
-            { offset: 1, color: 'rgba(214,69,65,0.02)' }
-          ])
-        },
-        markLine: {
-          silent: true,
-          symbol: 'none',
-          animation: false,
-          label: { show: false },
-          data: [
-            { xAxis: lastIdx, lineStyle: { type: 'dashed', color: '#cbd5e1', width: 1 } },
-            { yAxis: 0, lineStyle: { type: 'solid', color: '#cbd5e1', width: 1 } }
-          ]
-        }
-      },
-      {
-        type: 'scatter',
-        data: lastPoint && lastPoint.ratio != null ? [[lastIdx, lastPoint.ratio]] : [],
-        symbolSize: 7,
-        itemStyle: { color: UP_COLOR, borderColor: '#fff', borderWidth: 1.5 },
-        z: 5,
-        tooltip: { show: false }
-      }
-    ]
-  }
-}
-
 function renderChart() {
   if (!data.value || !chartEl.value || collapsed.value) return
   if (chart && echarts.getInstanceByDom(chartEl.value) !== chart) {
@@ -319,7 +164,7 @@ function renderChart() {
     chart = null
   }
   if (!chart) chart = echarts.init(chartEl.value)
-  chart.setOption(buildOption(data.value), true)
+  chart.setOption(buildVolumeChartOption(data.value), true)
 }
 
 function nextDelay(): number {

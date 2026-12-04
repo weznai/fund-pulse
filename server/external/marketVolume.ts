@@ -255,10 +255,10 @@ const pctChange = (v: number, base: number) => (base > 0 ? (v / base - 1) * 100 
  *   - 进行中的 K 线以其结束时刻标注，故把最后一根 K 线的累计值定位到时钟所在的分钟
  *   - 最后一根 K 线明显落后于时钟 → 上游返回了滞后数据，标记 lagging，时间以数据为准
  */
-function resolveClock(date: string, lastBar: { slot: number; t: string }, clock: { date: string; time: string }) {
+function resolveClock(date: string, lastBar: { slot: number }, clock: { date: string; time: string }) {
   let status: MarketVolumeData['status'] = 'closed'
   let slot = lastBar.slot
-  let time = lastBar.t
+  let time = slotLabel(lastBar.slot)
   let lagging = false
   if (date !== clock.date) return { status, slot, time, lagging }
 
