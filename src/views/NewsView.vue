@@ -19,6 +19,9 @@
     </header>
 
     <div class="news-container">
+      <!-- 市场量能预估（沪深两市成交额盘中推算） -->
+      <MarketVolumeCard />
+
       <!-- 骨架屏 -->
       <div v-if="loading && articles.length === 0" class="skeleton-list" aria-label="加载中">
         <div v-for="n in 3" :key="n" class="skeleton-card">
@@ -122,6 +125,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import MarketVolumeCard from '@/components/MarketVolumeCard.vue'
 
 interface NewsItem {
   id: number
