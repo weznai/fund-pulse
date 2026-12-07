@@ -222,7 +222,12 @@ export async function fetchFundEstimateTimeseriesV2(code: string): Promise<FundE
  * fu_ 响应字段（逗号分隔）：
  *   [0]名称 [1]时间 [2]估算净值gsz [3]昨日净值nav [4]nav [5]变动值 [6]涨幅% [7]日期 [8]gsz2 [9]gszzl2
  */
+/** hq.sinajs.cn 出现持续性 403（按 IP 限流）时的熔断窗口：期内直接跳过该源，避免逐基金报错刷屏 */
+let hqPointBlockedUntil = 0
+const HQ_POINT_BLOCK_MS = 10 * 60 * 1000
+
 export async function fetchFundEstimatePoint(code: string): Promise<FundEstimatePointData | null> {
+  if (Date.now() < hqPointBlockedUntil) return null
   try {
     const response = await axios.get(`${FUND_POINT_URL}fu_${code}`, {
       headers: COMMON_HEADERS,
@@ -252,7 +257,14 @@ export async function fetchFundEstimatePoint(code: string): Promise<FundEstimate
       gztime: date && time ? `${date} ${time}` : date
     }
   } catch (error) {
-    logger.error(`[新浪估值] ${code} 获取失败:`, error instanceof Error ? error.message : error)
+    // hq.sinajs.cn 自 2026-12 起对服务器 IP 持续 403（限流），熔断期内由调用方走其他数据源
+    const status = (error as { response?: { status?: number } })?.response?.status
+    if (status === 403) {
+      hqPointBlockedUntil = Date.now() + HQ_POINT_BLOCK_MS
+      logger.warn(`[新浪估值] hq.sinajs.cn 被限流(403)，熔断 10 分钟（${code}）`)
+    } else {
+      logger.error(`[新浪估值] ${code} 获取失败:`, error instanceof Error ? error.message : error)
+    }
     return null
   }
 }

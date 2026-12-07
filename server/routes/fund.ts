@@ -511,30 +511,32 @@ router.get('/index/timeshare/:code', async (req: Request, res: Response) => {
       })
     }
     
-    logger.log(`📊 [指数分时] 无缓存，从新浪获取数据 code=${code}`)
-    
-    const sinaCode = code.startsWith('sh') || code.startsWith('sz') ? code : `sh${code}`
-    
-    const response = await axios.get(`https://hq.sinajs.cn/list=${sinaCode}`, {
-      headers: { 'Referer': 'https://finance.sina.com.cn/' },
+    logger.log(`📊 [指数分时] 无缓存，从腾讯获取数据 code=${code}`)
+
+    const quoteCode = code.startsWith('sh') || code.startsWith('sz') ? code : `sh${code}`
+
+    // 新浪 hq.sinajs.cn 自 2026-12 起对服务器 IP 持续 403/超时，指数行情改用腾讯 qt.gtimg.cn
+    const response = await axios.get(`https://qt.gtimg.cn/q=${quoteCode}`, {
+      headers: { 'Referer': 'https://stockapp.finance.qq.com/' },
       responseType: 'arraybuffer',
       timeout: 5000
     })
-    
+
     const decodedData = iconv.decode(Buffer.from(response.data), 'gbk')
     const match = decodedData.match(/="([^"]*)"/)
-    
+
     if (!match || !match[1]) {
       return res.json({ success: false, error: '获取指数数据失败' })
     }
-    
-    const parts = match[1].split(',')
-    if (parts.length < 4) {
+
+    // v_sh000001="市场~名称~代码~现价~昨收~今开~..."，按 ~ 分隔
+    const parts = match[1].split('~')
+    if (parts.length < 5) {
       return res.json({ success: false, error: '数据格式错误' })
     }
-    
-    const yesterdayClose = parseFloat(parts[2])
+
     const currentPrice = parseFloat(parts[3])
+    const yesterdayClose = parseFloat(parts[4])
     
     if (!yesterdayClose || yesterdayClose === 0) {
       return res.json({ success: false, error: '无效的昨收价格' })
@@ -548,7 +550,7 @@ router.get('/index/timeshare/:code', async (req: Request, res: Response) => {
       { time: currentTime, value: currentPrice, percent: Math.round(percent * 100) / 100 }
     ]
     
-    logger.log(`📊 [指数分时] 新浪数据: 昨收=${yesterdayClose}, 现价=${currentPrice}, 涨跌幅=${percent.toFixed(2)}%`)
+    logger.log(`📊 [指数分时] 腾讯数据: 昨收=${yesterdayClose}, 现价=${currentPrice}, 涨跌幅=${percent.toFixed(2)}%`)
     res.json({ success: true, data: timeSeries, cached: false, isHistory: false })
   } catch (error) {
     logger.error('获取指数分时数据失败:', error)

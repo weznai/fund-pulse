@@ -671,31 +671,33 @@ export function updateAllUsersDailyProfitFinal(): void {
 async function fetchIndexTimeshare(): Promise<Array<{ time: string; value: number; percent: number }> | null> {
   try {
     const indexCode = 'sh000001'
-    logger.log(`📈 [指数采集] 请求新浪数据: ${indexCode}`)
-    const response = await axios.get(`https://hq.sinajs.cn/list=${indexCode}`, {
-      headers: { 'Referer': 'https://finance.sina.com.cn/' },
+    // 新浪 hq.sinajs.cn 自 2026-12 起对服务器 IP 持续 403/超时，指数行情改用腾讯 qt.gtimg.cn
+    logger.log(`📈 [指数采集] 请求腾讯行情: ${indexCode}`)
+    const response = await axios.get(`https://qt.gtimg.cn/q=${indexCode}`, {
+      headers: { 'Referer': 'https://stockapp.finance.qq.com/' },
       responseType: 'arraybuffer',
       timeout: 5000
     })
-    
+
     const iconv = await import('iconv-lite')
     const decodedData = iconv.decode(Buffer.from(response.data), 'gbk')
     const match = decodedData.match(/="([^"]*)"/)
-    
+
     if (!match || !match[1]) {
       logger.error('获取上证指数数据失败：无法解析数据')
       return null
     }
-    
-    const parts = match[1].split(',')
-    if (parts.length < 4) {
+
+    // v_sh000001="市场~名称~代码~现价~昨收~今开~..."，按 ~ 分隔
+    const parts = match[1].split('~')
+    if (parts.length < 5) {
       logger.error('获取上证指数数据失败：数据格式错误, parts.length=' + parts.length)
       return null
     }
-    
-    const yesterdayClose = parseFloat(parts[2])
+
     const currentPrice = parseFloat(parts[3])
-    logger.log(`📈 [指数采集] 新浪返回: 昨收=${yesterdayClose}, 现价=${currentPrice}`)
+    const yesterdayClose = parseFloat(parts[4])
+    logger.log(`📈 [指数采集] 腾讯返回: 昨收=${yesterdayClose}, 现价=${currentPrice}`)
     
     if (!yesterdayClose || yesterdayClose === 0) {
       logger.error('获取上证指数数据失败：无效的昨收价格')
